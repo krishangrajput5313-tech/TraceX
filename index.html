@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#000000">
+<title>TraceX</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<video id="video" playsinline muted autoplay></video>
+<canvas id="stage"></canvas>
+
+<div id="start" class="sheet">
+  <h1>TraceX</h1>
+  <p>Stand your iPhone steady above your paper, then start the camera.</p>
+  <button id="startBtn" class="primary">Start camera</button>
+</div>
+
+<header id="top" hidden>
+  <button id="torch">Light</button>
+  <span id="timer">00:00</span>
+  <button id="hide">Hide</button>
+</header>
+
+<footer id="panel" hidden>
+  <label>Opacity <input id="opacity" type="range" min="0" max="100" value="50"><output id="pct">50%</output></label>
+  <div class="row">
+    <button id="pick">Image</button>
+    <button id="out" aria-label="Zoom out">−</button>
+    <button id="in" aria-label="Zoom in">+</button>
+    <button id="rotate">Rotate</button>
+    <button id="reset">Reset</button>
+    <button id="lock">Lock</button>
+  </div>
+  <div class="row">
+    <button id="mode">Normal</button>
+    <button id="rec" class="primary">Record</button>
+    <button id="stop" disabled>Stop</button>
+  </div>
+</footer>
+
+<button id="show" hidden>Show controls</button>
+<div id="save" class="sheet" hidden>
+  <p>Your video is ready. Tap Save video, then choose “Save Video” to add it to Photos.</p>
+  <button id="share" class="primary">Save video</button>
+  <button id="close">Discard</button>
+</div>
+<div id="toast" role="status"></div>
+<input id="file" type="file" accept="image/png,image/jpeg" hidden>
+<script src="app.js"></script>
+</body>
+</html>
