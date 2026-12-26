@@ -13,14 +13,17 @@ function toast(msg) {
 }
 
 /* ---------- Camera ---------- */
-async function startCamera() {
+let wide = false;
+async function startCamera(deviceId) {
   if (!navigator.mediaDevices?.getUserMedia) return toast('Camera needs an https:// address or localhost.');
   try {
     camera?.getTracks().forEach(t => t.stop());
     camera = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+      video: { ...(typeof deviceId === 'string' ? { deviceId: { exact: deviceId } } : { facingMode: { ideal: 'environment' } }), width: { ideal: 1920 }, height: { ideal: 1080 } },
       audio: false
     });
+    wide = typeof deviceId === 'string';
+    $('lens').textContent = wide ? '0.5×' : '1×';
     video.srcObject = camera;
     await video.play();
     torchOn = false; $('torch').classList.remove('on');
@@ -33,6 +36,14 @@ async function startCamera() {
 async function keepAwake() {
   try { wake = await navigator.wakeLock?.request('screen'); } catch (e) {}
 }
+
+$('lens').onclick = async () => {
+  if (wide) return startCamera();
+  const list = await navigator.mediaDevices.enumerateDevices();
+  const ultra = list.find(d => d.kind === 'videoinput' && /ultra ?wide/i.test(d.label));
+  if (!ultra) return toast('This browser doesn’t offer the 0.5× camera.');
+  startCamera(ultra.deviceId);
+};
 
 /* ---------- Drawing: what you see is what gets recorded ---------- */
 function resize() {
