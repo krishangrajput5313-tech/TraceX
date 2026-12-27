@@ -39,8 +39,8 @@
     <button id="lock">Lock</button>
   </div>
   <div class="row">
-    <button id="mode">Normal</button>
-    <button id="reel">Reel off</button>
+    <button id="mode" class="on">Timelapse</button>
+    <button id="reel">Follow off</button>
     <button id="rec" class="primary">Record</button>
     <button id="stop" disabled>Stop</button>
   </div>
@@ -48,8 +48,9 @@
 
 <button id="show" hidden>Show controls</button>
 <div id="save" class="sheet" hidden>
-  <p>Your video is ready. Tap Save video, then choose “Save Video” to add it to Photos.</p>
-  <button id="share" class="primary">Save video</button>
+  <video id="preview" playsinline muted autoplay loop controls></video>
+  <p>Your Reel is ready. Tap Save to Photos, then choose “Save Video”.</p>
+  <button id="share" class="primary">Save to Photos</button>
   <button id="close">Discard</button>
 </div>
 <div id="toast" role="status"></div>

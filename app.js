@@ -1,9 +1,10 @@
 const $ = id => document.getElementById(id);
 const video = $('video'), stage = $('stage'), ctx = stage.getContext('2d');
 const clean = document.createElement('canvas'), cleanCtx = clean.getContext('2d'); // recorded: camera only
+clean.width = 1080; clean.height = 1920; // 9:16 for Reels
 let camera, img, locked = false, torchOn = false;
 let view = { x: 0, y: 0, scale: 1, rot: 0 };
-let recorder, state = 'idle', timelapse = false, frames = [], grabber;
+let recorder, state = 'idle', timelapse = true, frames = [], every = 500, grabber;
 let elapsed = 0, since = 0, videoFile, wake;
 
 function toast(msg) {
@@ -52,8 +53,6 @@ function resize() {
   const s = Math.min(devicePixelRatio || 1, 2);
   stage.width = Math.round(innerWidth * s / 2) * 2;
   stage.height = Math.round(innerHeight * s / 2) * 2;
-  clean.width = stage.width;
-  clean.height = stage.height;
 }
 function draw() {
   const W = stage.width, H = stage.height;
@@ -75,7 +74,7 @@ function draw() {
     ctx.drawImage(img, -img.width / 2, -img.height / 2);
     ctx.restore();
   }
-  if (reel && crop) { // guide on screen only, never recorded
+  if (crop) { // guide on screen only, never recorded
     ctx.strokeStyle = '#8b5cf6';
     ctx.lineWidth = 4;
     ctx.strokeRect(crop.x, crop.y, crop.w, crop.h);
@@ -119,17 +118,17 @@ function record() {
   focus.x += (goal.x - focus.x) * 0.06;
   focus.y += (goal.y - focus.y) * 0.06;
   zoom += ((reel && target ? 2.2 : 1) - zoom) * 0.04;
-  const w = W / zoom, h = H / zoom;
+  const w = Math.min(W, H * 9 / 16) / zoom, h = w * 16 / 9;
   crop = { w, h, x: Math.max(0, Math.min(W - w, focus.x - w / 2)), y: Math.max(0, Math.min(H - h, focus.y - h / 2)) };
   if (!video.videoWidth) return;
   const k = Math.max(W / video.videoWidth, H / video.videoHeight);
   const left = (W - video.videoWidth * k) / 2, top = (H - video.videoHeight * k) / 2;
-  cleanCtx.drawImage(video, (crop.x - left) / k, (crop.y - top) / k, w / k, h / k, 0, 0, W, H);
+  cleanCtx.drawImage(video, (crop.x - left) / k, (crop.y - top) / k, w / k, h / k, 0, 0, clean.width, clean.height);
 }
 $('reel').onclick = () => {
   reel = reel === 0 ? 1 : reel === 1 ? -1 : 0;
   target = last = null;
-  $('reel').textContent = reel === 0 ? 'Reel off' : reel === 1 ? 'Reel: right' : 'Reel: left';
+  $('reel').textContent = reel === 0 ? 'Follow off' : reel === 1 ? 'Right hand' : 'Left hand';
   $('reel').classList.toggle('on', reel !== 0);
 };
 
@@ -215,6 +214,18 @@ function makeRecorder(canvas) {
 function grabFrame() {
   if (state === 'recording') clean.toBlob(b => b && frames.push(b), 'image/jpeg', 0.7);
 }
+// Long sessions: keep every second frame and capture half as often. Caps the Reel at about 40 seconds.
+function startGrabbing() {
+  clearInterval(grabber);
+  grabber = setInterval(() => {
+    grabFrame();
+    if (frames.length >= 1200) {
+      frames = frames.filter((_, i) => i % 2 === 0);
+      every *= 2;
+      startGrabbing();
+    }
+  }, every);
+}
 function setState(next) {
   state = next;
   $('rec').textContent = { idle: 'Record', recording: 'Pause', paused: 'Resume', saving: 'Working…' }[next];
@@ -239,7 +250,7 @@ $('rec').onclick = () => {
   if (!window.MediaRecorder || !stage.captureStream) return toast('Recording is not supported in this browser.');
   elapsed = 0; since = Date.now(); frames = []; recorder = null;
   setState('recording');
-  if (timelapse) { grabFrame(); grabber = setInterval(grabFrame, 1000); }
+  if (timelapse) { every = 500; grabFrame(); startGrabbing(); }
   else { recorder = makeRecorder(clean); recorder.start(1000); }
 };
 $('stop').onclick = async () => {
@@ -249,6 +260,7 @@ $('stop').onclick = async () => {
   try {
     if (recorder) { recorder.stop(); videoFile = await recorder.done; }
     else videoFile = await buildTimelapse();
+    $('preview').src = URL.createObjectURL(videoFile);
     $('save').hidden = false;
   } catch (e) { toast('Could not make the video: ' + e.message); }
   setState('idle');
@@ -258,13 +270,15 @@ async function buildTimelapse() {
   if (!frames.length) throw new Error('no frames captured');
   toast('Building timelapse. Keep TraceX open.');
   const out = document.createElement('canvas'), o = out.getContext('2d');
-  out.width = stage.width; out.height = stage.height;
+  out.width = clean.width; out.height = clean.height;
   const rec = makeRecorder(out);
+  const hold = Math.max(1000 / 30, 3000 / frames.length); // at least 3 seconds long
   for (let i = 0; i < frames.length; i++) {
     const bmp = await createImageBitmap(frames[i]);
     o.drawImage(bmp, 0, 0, out.width, out.height);
     if (i === 0) rec.start();
-    await new Promise(r => setTimeout(r, 33));
+    await new Promise(r => setTimeout(r, hold));
+    $('rec').textContent = Math.round((i + 1) / frames.length * 100) + '%';
     bmp.close();
   }
   await new Promise(r => setTimeout(r, 500));
@@ -286,7 +300,12 @@ $('share').onclick = async () => {
   }
 };
 $('close').onclick = () => {
-  if (confirm('Close this video? Unsaved videos are lost.')) { $('save').hidden = true; videoFile = null; }
+  if (confirm('Close this video? Unsaved videos are lost.')) {
+    $('save').hidden = true;
+    URL.revokeObjectURL($('preview').src);
+    $('preview').removeAttribute('src');
+    videoFile = null;
+  }
 };
 
 /* ---------- App lifecycle ---------- */
