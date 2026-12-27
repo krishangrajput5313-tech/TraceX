@@ -74,7 +74,7 @@ function draw() {
     ctx.drawImage(img, -img.width / 2, -img.height / 2);
     ctx.restore();
   }
-  if (crop) { // guide on screen only, never recorded
+  if (crop && $('show').hidden) { // guide on screen only, never recorded
     ctx.strokeStyle = '#8b5cf6';
     ctx.lineWidth = 4;
     ctx.strokeRect(crop.x, crop.y, crop.w, crop.h);
@@ -223,7 +223,7 @@ stage.onpointermove = e => {
   if (!fingers.has(e.pointerId)) return;
   const before = [...fingers.values()].slice(0, 2);
   fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  if (locked || !img) return;
+  if (locked || !img || !$('show').hidden) return;
   const after = [...fingers.values()].slice(0, 2);
   const px = stage.width / innerWidth;
   const mid = p => ({ x: p.reduce((a, q) => a + q.x, 0) / p.length, y: p.reduce((a, q) => a + q.y, 0) / p.length });
