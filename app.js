@@ -1,5 +1,6 @@
 const $ = id => document.getElementById(id);
 const video = $('video'), stage = $('stage'), ctx = stage.getContext('2d');
+const clean = document.createElement('canvas'), cleanCtx = clean.getContext('2d'); // recorded: camera only
 let camera, img, locked = false, torchOn = false;
 let view = { x: 0, y: 0, scale: 1, rot: 0 };
 let recorder, state = 'idle', timelapse = false, frames = [], grabber;
@@ -45,12 +46,14 @@ $('lens').onclick = async () => {
   startCamera(ultra.deviceId);
 };
 
-/* ---------- Drawing: what you see is what gets recorded ---------- */
+/* ---------- Drawing: the recording leaves out the overlay ---------- */
 function resize() {
   if (state !== 'idle') return;
   const s = Math.min(devicePixelRatio || 1, 2);
   stage.width = Math.round(innerWidth * s / 2) * 2;
   stage.height = Math.round(innerHeight * s / 2) * 2;
+  clean.width = stage.width;
+  clean.height = stage.height;
 }
 function draw() {
   const W = stage.width, H = stage.height;
@@ -61,6 +64,7 @@ function draw() {
     const w = video.videoWidth * k, h = video.videoHeight * k;
     ctx.drawImage(video, (W - w) / 2, (H - h) / 2, w, h);
   }
+  cleanCtx.drawImage(stage, 0, 0); // copy before the overlay is drawn
   if (img) {
     const fit = Math.min(W / img.width, H / img.height) * 0.85;
     ctx.save();
@@ -155,7 +159,7 @@ function makeRecorder(canvas) {
   return rec;
 }
 function grabFrame() {
-  if (state === 'recording') stage.toBlob(b => b && frames.push(b), 'image/jpeg', 0.7);
+  if (state === 'recording') clean.toBlob(b => b && frames.push(b), 'image/jpeg', 0.7);
 }
 function setState(next) {
   state = next;
@@ -182,7 +186,7 @@ $('rec').onclick = () => {
   elapsed = 0; since = Date.now(); frames = []; recorder = null;
   setState('recording');
   if (timelapse) { grabFrame(); grabber = setInterval(grabFrame, 1000); }
-  else { recorder = makeRecorder(stage); recorder.start(1000); }
+  else { recorder = makeRecorder(clean); recorder.start(1000); }
 };
 $('stop').onclick = async () => {
   if (state === 'recording') elapsed += Date.now() - since;
