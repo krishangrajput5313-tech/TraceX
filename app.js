@@ -64,7 +64,7 @@ function draw() {
     const w = video.videoWidth * k, h = video.videoHeight * k;
     ctx.drawImage(video, (W - w) / 2, (H - h) / 2, w, h);
   }
-  cleanCtx.drawImage(stage, 0, 0); // copy before the overlay is drawn
+  record(); // runs before the overlay is drawn
   if (img) {
     const fit = Math.min(W / img.width, H / img.height) * 0.85;
     ctx.save();
@@ -75,9 +75,63 @@ function draw() {
     ctx.drawImage(img, -img.width / 2, -img.height / 2);
     ctx.restore();
   }
+  if (reel && crop) { // guide on screen only, never recorded
+    ctx.strokeStyle = '#8b5cf6';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(crop.x, crop.y, crop.w, crop.h);
+  }
   $('timer').textContent = clock();
   requestAnimationFrame(draw);
 }
+
+/* ---------- Reel mode: follow the drawing hand ---------- */
+const small = document.createElement('canvas'), smallCtx = small.getContext('2d', { willReadFrequently: true });
+let reel = 0, last, lastLook = 0, target, focus, zoom = 1, crop; // reel: 0 off, 1 right hand, -1 left hand
+
+// Compares two small frames. The tip is taken as the moving part furthest up and away from the arm.
+function findTip() {
+  small.width = 96;
+  small.height = Math.round(96 * stage.height / stage.width);
+  smallCtx.drawImage(stage, 0, 0, small.width, small.height);
+  const d = smallCtx.getImageData(0, 0, small.width, small.height).data;
+  const gray = new Float32Array(d.length / 4), moved = [];
+  for (let i = 0; i < gray.length; i++) {
+    gray[i] = (d[i * 4] + d[i * 4 + 1] + d[i * 4 + 2]) / 3;
+    if (last?.length === gray.length && Math.abs(gray[i] - last[i]) > 22)
+      moved.push({ x: i % small.width, y: Math.floor(i / small.width) });
+  }
+  last = gray;
+  // Too little is noise. Too much means the phone or the light changed.
+  if (moved.length < gray.length * 0.003 || moved.length > gray.length * 0.35) return;
+  moved.sort((a, b) => (a.x * reel + a.y) - (b.x * reel + b.y));
+  const tip = moved.slice(0, Math.ceil(moved.length * 0.08));
+  const k = stage.width / small.width;
+  const x = tip.reduce((s, p) => s + p.x, 0) / tip.length * k;
+  const y = tip.reduce((s, p) => s + p.y, 0) / tip.length * k;
+  if (!target || Math.hypot(x - target.x, y - target.y) > stage.width * 0.05) target = { x, y };
+}
+
+function record() {
+  const W = stage.width, H = stage.height;
+  if (reel && video.videoWidth && Date.now() - lastLook > 150) { lastLook = Date.now(); findTip(); }
+  const goal = reel && target ? target : { x: W / 2, y: H / 2 };
+  focus ||= { x: W / 2, y: H / 2 };
+  focus.x += (goal.x - focus.x) * 0.06;
+  focus.y += (goal.y - focus.y) * 0.06;
+  zoom += ((reel && target ? 2.2 : 1) - zoom) * 0.04;
+  const w = W / zoom, h = H / zoom;
+  crop = { w, h, x: Math.max(0, Math.min(W - w, focus.x - w / 2)), y: Math.max(0, Math.min(H - h, focus.y - h / 2)) };
+  if (!video.videoWidth) return;
+  const k = Math.max(W / video.videoWidth, H / video.videoHeight);
+  const left = (W - video.videoWidth * k) / 2, top = (H - video.videoHeight * k) / 2;
+  cleanCtx.drawImage(video, (crop.x - left) / k, (crop.y - top) / k, w / k, h / k, 0, 0, W, H);
+}
+$('reel').onclick = () => {
+  reel = reel === 0 ? 1 : reel === 1 ? -1 : 0;
+  target = last = null;
+  $('reel').textContent = reel === 0 ? 'Reel off' : reel === 1 ? 'Reel: right' : 'Reel: left';
+  $('reel').classList.toggle('on', reel !== 0);
+};
 
 /* ---------- Image import ---------- */
 $('pick').onclick = () => $('file').click();
