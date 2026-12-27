@@ -138,11 +138,77 @@ $('file').onchange = e => {
   const file = e.target.files[0];
   if (!file) return;
   const url = URL.createObjectURL(file), pic = new Image();
-  pic.onload = () => { img = pic; resetView(); URL.revokeObjectURL(url); };
+  pic.onload = () => { useImage(pic); URL.revokeObjectURL(url); };
   pic.onerror = () => toast('That image could not be opened. Use PNG or JPG.');
   pic.src = url;
   e.target.value = '';
 };
+
+function useImage(pic) {
+  img = pic;
+  resetView();
+  newArt(pic);
+  if (camera) $('start').hidden = true;
+  else startCamera();
+}
+function loadFile(file) { // local copy, so the canvas can still read its pixels
+  const url = URL.createObjectURL(file), pic = new Image();
+  pic.onload = () => { useImage(pic); URL.revokeObjectURL(url); };
+  pic.onerror = () => toast('That image could not be opened.');
+  pic.src = url;
+}
+
+/* ---------- Home screen ---------- */
+$('gallery').onclick = () => $('file').click();
+$('home').onclick = () => {
+  if (state !== 'idle') return toast('Stop recording first.');
+  $('start').hidden = false;
+  saveArt().then(showArts);
+};
+for (const name of ['Anime', 'Flowers', 'Animals', 'Portraits', 'Tattoo']) {
+  const a = document.createElement('a');
+  a.textContent = name;
+  a.href = 'https://www.pinterest.com/search/pins/?q=' + encodeURIComponent(name + ' drawing outline');
+  a.target = '_blank';
+  a.rel = 'noopener';
+  $('pins').append(a);
+}
+async function commons(params, width) {
+  const url = 'https://commons.wikimedia.org/w/api.php?' + new URLSearchParams({
+    action: 'query', format: 'json', origin: '*', prop: 'imageinfo', iiprop: 'url', iiurlwidth: width, ...params });
+  const data = await (await fetch(url)).json();
+  return Object.values(data.query?.pages || {}).filter(p => p.imageinfo?.[0].thumburl);
+}
+async function addRow(title, query) {
+  const box = document.createElement('section'), strip = document.createElement('div');
+  box.innerHTML = `<h2>${title}</h2>`;
+  strip.className = 'strip';
+  strip.textContent = 'Loading…';
+  box.append(strip);
+  $('rows').append(box);
+  try {
+    const pages = await commons({ generator: 'search', gsrnamespace: 6, gsrlimit: 12, gsrsearch: query + ' filetype:bitmap|drawing' }, 330);
+    strip.textContent = pages.length ? '' : 'Nothing found.';
+    for (const page of pages) {
+      const thumb = new Image();
+      thumb.src = page.imageinfo[0].thumburl;
+      thumb.alt = page.title.replace('File:', '');
+      thumb.loading = 'lazy';
+      thumb.onclick = async () => {
+        toast('Loading picture…');
+        try {
+          const [full] = await commons({ pageids: page.pageid }, 1280);
+          loadFile(await (await fetch(full.imageinfo[0].thumburl)).blob());
+        } catch (e) { toast('Download failed. Check your internet.'); }
+      };
+      strip.append(thumb);
+    }
+  } catch (e) { strip.textContent = 'Needs internet. Reopen to retry.'; }
+}
+addRow('Flowers', 'flower line drawing');
+addRow('Animals', 'animal line art coloring');
+addRow('Birds', 'bird drawing illustration');
+addRow('Cartoons', 'cartoon line drawing');
 
 /* ---------- Move, zoom, rotate ---------- */
 const fingers = new Map();
@@ -321,3 +387,87 @@ addEventListener('resize', resize);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 resize();
 draw();
+
+/* ---------- My artworks: saved on this phone only ---------- */
+let art, dbReady;
+function db(mode, action) {
+  dbReady ||= new Promise((ok, no) => {
+    const open = indexedDB.open('tracex', 1);
+    open.onupgradeneeded = () => open.result.createObjectStore('arts', { keyPath: 'id' });
+    open.onsuccess = () => ok(open.result);
+    open.onerror = () => no(open.error);
+  });
+  return dbReady.then(d => new Promise((ok, no) => {
+    const tx = d.transaction('arts', mode), req = action(tx.objectStore('arts'));
+    tx.oncomplete = () => ok(req.result);
+    tx.onerror = tx.onabort = () => no(tx.error);
+  }));
+}
+const duration = ms => new Date(ms).toISOString().slice(11, 19);
+function shrink(source, max, type) {
+  const c = document.createElement('canvas'), k = Math.min(1, max / Math.max(source.width, source.height));
+  c.width = source.width * k;
+  c.height = source.height * k;
+  c.getContext('2d').drawImage(source, 0, 0, c.width, c.height);
+  return c.toDataURL(type, 0.8);
+}
+function newArt(pic) {
+  art = { id: Date.now(), ref: shrink(pic, 1600, 'image/png'), shot: shrink(pic, 400, 'image/png'), time: 0 };
+  saveArt();
+}
+async function saveArt() {
+  if (!art) return;
+  art.view = { ...view };
+  art.opacity = $('opacity').value;
+  try { await db('readwrite', s => s.put(art)); }
+  catch (e) { toast('Could not save this artwork. Phone storage may be full.'); }
+}
+function resume(saved) {
+  const pic = new Image();
+  pic.onload = () => {
+    art = saved;
+    img = pic;
+    view = { ...saved.view };
+    $('opacity').value = saved.opacity;
+    $('pct').textContent = saved.opacity + '%';
+    if (camera) $('start').hidden = true;
+    else startCamera();
+  };
+  pic.src = saved.ref;
+}
+async function showArts() {
+  let list = [];
+  try { list = await db('readonly', s => s.getAll()); } catch (e) {}
+  $('arts').textContent = list.length ? '' : 'Your drawings will appear here.';
+  for (const saved of list.reverse()) {
+    const card = document.createElement('div'), pic = new Image(), label = document.createElement('p');
+    const go = document.createElement('button'), del = document.createElement('button');
+    card.className = 'card';
+    pic.src = saved.shot;
+    label.textContent = duration(saved.time);
+    go.textContent = 'Continue';
+    go.className = 'primary';
+    go.onclick = () => resume(saved);
+    del.textContent = 'Delete';
+    del.onclick = async () => {
+      if (!confirm('Delete this artwork?')) return;
+      if (art?.id === saved.id) art = img = null;
+      await db('readwrite', s => s.delete(saved.id));
+      showArts();
+    };
+    card.append(pic, label, go, del);
+    $('arts').append(card);
+  }
+}
+// Counts time only while you are on the drawing screen.
+setInterval(() => {
+  if (!art || !camera || document.hidden || !$('start').hidden || !$('save').hidden) return;
+  art.time += 1000;
+  $('spent').textContent = 'Drawing time ' + duration(art.time);
+  if (art.time % 5000 === 0) {
+    if (video.videoWidth) art.shot = shrink(clean, 480, 'image/jpeg');
+    saveArt();
+  }
+}, 1000);
+document.addEventListener('visibilitychange', () => { if (document.hidden) saveArt(); });
+showArts();

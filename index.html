@@ -17,11 +17,18 @@
 
 <div id="start" class="sheet">
   <h1>TraceX</h1>
-  <p>Stand your iPhone steady above your paper, then start the camera.</p>
-  <button id="startBtn" class="primary">Start camera</button>
+  <button id="gallery" class="primary">Choose from Gallery</button>
+  <button id="startBtn">Open camera</button>
+  <h2>My artworks</h2>
+  <div id="arts" class="strip"></div>
+  <h2>Pinterest</h2>
+  <p class="hint">Opens Pinterest. Save a picture to Photos, come back and choose it from Gallery.</p>
+  <div id="pins" class="strip"></div>
+  <div id="rows"></div>
 </div>
 
 <header id="top" hidden>
+  <button id="home">Home</button>
   <button id="torch">Light</button>
   <button id="lens" aria-label="Switch lens">1×</button>
   <span id="timer">00:00</span>
@@ -29,6 +36,7 @@
 </header>
 
 <footer id="panel" hidden>
+  <small id="spent"></small>
   <label>Opacity <input id="opacity" type="range" min="0" max="100" value="50"><output id="pct">50%</output></label>
   <div class="row">
     <button id="pick">Image</button>
