@@ -396,7 +396,7 @@ $('startBtn').onclick = startCamera;
 addEventListener('resize', resize);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 resize();
-draw();
+addEventListener('DOMContentLoaded', draw); // wait until every script has loaded
 
 /* ---------- My artworks: saved on this phone only ---------- */
 let art, dbReady;
