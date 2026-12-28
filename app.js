@@ -69,11 +69,12 @@ function draw() {
     ctx.save();
     ctx.translate(W / 2 + view.x, H / 2 + view.y);
     ctx.rotate(view.rot);
-    ctx.scale(fit * view.scale, fit * view.scale);
+    ctx.scale((opt.flip ? -fit : fit) * view.scale, fit * view.scale);
     ctx.globalAlpha = $('opacity').value / 100;
-    ctx.drawImage(img, -img.width / 2, -img.height / 2);
+    ctx.drawImage(opt.line ? outline(img) : img, -img.width / 2, -img.height / 2);
     ctx.restore();
   }
+  extras();
   if (crop && $('show').hidden) { // guide on screen only, never recorded
     ctx.strokeStyle = '#8b5cf6';
     ctx.lineWidth = 4;
@@ -223,7 +224,7 @@ stage.onpointermove = e => {
   if (!fingers.has(e.pointerId)) return;
   const before = [...fingers.values()].slice(0, 2);
   fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  if (locked || !img || !$('show').hidden) return;
+  if (marking || locked || !img || !$('show').hidden) return;
   const after = [...fingers.values()].slice(0, 2);
   const px = stage.width / innerWidth;
   const mid = p => ({ x: p.reduce((a, q) => a + q.x, 0) / p.length, y: p.reduce((a, q) => a + q.y, 0) / p.length });
@@ -278,7 +279,7 @@ function makeRecorder(canvas) {
   return rec;
 }
 function grabFrame() {
-  if (state === 'recording') clean.toBlob(b => b && frames.push(b), 'image/jpeg', 0.7);
+  if (state === 'recording') clean.toBlob(b => b && frames.push(Object.assign(b, { stage: stageNo })), 'image/jpeg', 0.7);
 }
 // Long sessions: keep every second frame and capture half as often. Caps the Reel at about 40 seconds.
 function startGrabbing() {

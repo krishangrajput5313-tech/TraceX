@@ -36,7 +36,7 @@ async function analyse(mask) {
     if (changed < g.length * 0.004) continue;
     prev = g;
     if (n > 8) { x = sx / n / AW; y = sy / n / AH; }
-    kept.push({ blob, x, y });
+    kept.push({ blob, x, y, stage: blob.stage });
   }
   return kept;
 }
@@ -50,7 +50,8 @@ function busiest(mask) {
 async function buildMystery() {
   const final = await captureFinal();
   toast('Editing your Mystery Reel. Keep TraceX open.');
-  const mask = lines(final).m, kept = await analyse(mask), hot = busiest(mask);
+  const mask = lines(final).m, kept = await analyse(mask), hot = marks[0] || busiest(mask);
+  const groups = [1, 2, 3].map(n => kept.map((k, i) => k.stage === n ? i : -1).filter(i => i >= 0));
   if (!kept.length) throw new Error('no drawing activity found');
   const out = document.createElement('canvas'), o = out.getContext('2d');
   out.width = 1080; out.height = 1920;
@@ -64,12 +65,17 @@ async function buildMystery() {
   for (let t = 0; t < D; t = (performance.now() - start) / 1000) {
     if (t >= hook && t < reveal) {
       const slot = Math.floor((t - hook) / (reveal - hook) * slots);
-      const i = Math.floor(slot * kept.length / slots);
+      let i = Math.floor(slot * kept.length / slots);
+      if (groups[1].length || groups[2].length) { // you marked stages
+        const n = t < sketch ? 0 : t < detail ? 1 : 2, from = [hook, sketch, detail][n], to = [sketch, detail, reveal][n];
+        if (groups[n].length) i = groups[n][Math.floor((t - from) / (to - from) * groups[n].length)] ?? i;
+      }
       if (i !== index) { const next = await createImageBitmap(kept[i].blob); bmp?.close(); bmp = next; index = i; }
       fx += (kept[index].x - fx) * 0.05;
       fy += (kept[index].y - fy) * 0.05;
       const z = t < sketch ? 1.7 : t < detail ? 2.1 + 0.25 * Math.sin((t - sketch) * 1.1) : 1.9 + 0.3 * (t - detail) / (reveal - detail);
-      shot(bmp, fx, fy, z);
+      const mark = t >= sketch && t < detail && marks.length ? marks[Math.floor((t - sketch) / 3) % marks.length] : null;
+      shot(bmp, mark ? mark.x : fx, mark ? mark.y : fy, z);
     } else if (t < hook) {
       shot(final, hot.x + 0.03 * (t / hook - 0.5), hot.y, 3.6 - 0.4 * t / hook);
     } else {
@@ -79,6 +85,11 @@ async function buildMystery() {
     if (t < reveal) { o.fillStyle = 'rgba(8,4,20,.18)'; o.fillRect(0, 0, 1080, 1920); }
     const dip = Math.max(...[hook, sketch, detail, reveal].map(b => 1 - Math.abs(t - b) / 0.25), 0);
     if (dip) { o.fillStyle = `rgba(0,0,0,${dip})`; o.fillRect(0, 0, 1080, 1920); }
+    if (opt.hook && t < 3) {
+      o.font = 'bold 84px system-ui'; o.textAlign = 'center'; o.lineWidth = 10;
+      o.strokeStyle = '#000'; o.fillStyle = '#fff';
+      o.strokeText(opt.text, 540, 360, 980); o.fillText(opt.text, 540, 360, 980);
+    }
     if (!rec) { rec = makeRecorder(out); rec.start(1000); start = performance.now(); }
     $('rec').textContent = Math.round(t / D * 100) + '%';
     await new Promise(r => setTimeout(r, 33));
