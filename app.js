@@ -15,8 +15,9 @@ function toast(msg) {
 }
 
 /* ---------- Camera ---------- */
-let wide = false;
+let wide = false, lensId = null; // remembers 0.5x
 async function startCamera(deviceId) {
+  if (typeof deviceId !== 'string' && lensId) deviceId = lensId;
   if (!navigator.mediaDevices?.getUserMedia) return toast('Camera needs an https:// address or localhost.');
   try {
     camera?.getTracks().forEach(t => t.stop());
@@ -32,6 +33,7 @@ async function startCamera(deviceId) {
     $('start').hidden = true; $('top').hidden = false; $('panel').hidden = false;
     keepAwake();
   } catch (e) {
+    if (lensId) { lensId = null; return startCamera(); }
     toast('Camera failed: ' + e.name + '. Allow camera access and try again.');
   }
 }
@@ -40,11 +42,12 @@ async function keepAwake() {
 }
 
 $('lens').onclick = async () => {
-  if (wide) return startCamera();
+  if (wide) { lensId = null; return startCamera(); }
   const list = await navigator.mediaDevices.enumerateDevices();
   const ultra = list.find(d => d.kind === 'videoinput' && /ultra ?wide/i.test(d.label));
   if (!ultra) return toast('This browser doesn’t offer the 0.5× camera.');
-  startCamera(ultra.deviceId);
+  lensId = ultra.deviceId;
+  startCamera(lensId);
 };
 
 /* ---------- Drawing: the recording leaves out the overlay ---------- */
@@ -70,8 +73,8 @@ function draw() {
     ctx.translate(W / 2 + view.x, H / 2 + view.y);
     ctx.rotate(view.rot);
     ctx.scale((opt.flip ? -fit : fit) * view.scale, fit * view.scale);
-    ctx.globalAlpha = $('opacity').value / 100;
-    ctx.drawImage(opt.line ? outline(img) : img, -img.width / 2, -img.height / 2);
+    ctx.globalAlpha = opt.blink && Date.now() % 1400 > 900 ? 0 : $('opacity').value / 100;
+    ctx.drawImage(styled(img), -img.width / 2, -img.height / 2);
     ctx.restore();
   }
   extras();
@@ -188,7 +191,7 @@ async function addRow(title, query) {
   box.append(strip);
   $('rows').append(box);
   try {
-    const pages = await commons({ generator: 'search', gsrnamespace: 6, gsrlimit: 12, gsrsearch: query + ' filetype:bitmap|drawing' }, 330);
+    const pages = await commons({ generator: 'search', gsrnamespace: 6, gsrlimit: 24, gsrsearch: query + ' filetype:bitmap|drawing' }, 330);
     strip.textContent = pages.length ? '' : 'Nothing found.';
     for (const page of pages) {
       const thumb = new Image();
@@ -224,7 +227,7 @@ stage.onpointermove = e => {
   if (!fingers.has(e.pointerId)) return;
   const before = [...fingers.values()].slice(0, 2);
   fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  if (marking || locked || !img || !$('show').hidden) return;
+  if (window.isAligning?.() || marking || locked || !img || !$('show').hidden) return;
   const after = [...fingers.values()].slice(0, 2);
   const px = stage.width / innerWidth;
   const mid = p => ({ x: p.reduce((a, q) => a + q.x, 0) / p.length, y: p.reduce((a, q) => a + q.y, 0) / p.length });
@@ -298,7 +301,7 @@ function setState(next) {
   $('rec').textContent = { idle: 'Record', recording: 'Pause', paused: 'Resume', saving: 'Working…' }[next];
   $('rec').disabled = next === 'saving';
   $('stop').disabled = next === 'idle' || next === 'saving';
-  $('mode').disabled = next !== 'idle';
+  $('mode').disabled = $('lens').disabled = next !== 'idle';
   $('timer').classList.toggle('live', next === 'recording');
 }
 function pause() {

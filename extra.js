@@ -119,3 +119,33 @@ make('button', { textContent: 'Home', onclick: () => { home.hidden = false; tab(
 make('button', { textContent: 'Draw', onclick: () => $('startBtn').click() }, nav);
 make('button', { textContent: 'My Artworks', onclick: () => tab('art') }, nav);
 new MutationObserver(() => nav.hidden = home.hidden).observe(home, { attributes: true, attributeFilter: ['hidden'] });
+
+/* Tracing aids: Blink, Grey, Shading */
+toggle('blink', 'Blink');
+toggle('grey', 'Grey');
+toggle('tones', 'Shading');
+const toned = new WeakMap();
+function styled(pic) {
+  if (opt.line) return outline(pic);
+  if (!opt.grey && !opt.tones) return pic;
+  const cache = toned.get(pic) || {}, key = opt.tones ? 'tones' : 'grey';
+  toned.set(pic, cache);
+  if (cache[key]) return cache[key];
+  const c = make('canvas', { width: pic.width, height: pic.height }), x = c.getContext('2d');
+  x.drawImage(pic, 0, 0);
+  const data = x.getImageData(0, 0, c.width, c.height), d = data.data;
+  for (let i = 0; i < d.length; i += 4) {
+    let v = d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11;
+    if (opt.tones) v = Math.round(v / 85) * 85; // four flat tones show where to shade
+    d[i] = d[i + 1] = d[i + 2] = v;
+  }
+  x.putImageData(data, 0, 0);
+  return cache[key] = c;
+}
+
+/* More shelves */
+for (const [title, query] of [
+  ['Butterflies', 'butterfly line drawing'], ['Dragons', 'dragon line art'], ['Mandalas', 'mandala coloring'],
+  ['Cars', 'car line drawing'], ['Trees', 'tree line drawing'], ['Fish', 'fish line drawing'],
+  ['Hands', 'hand drawing study sketch'], ['Eyes', 'eye drawing study']
+]) addRow(title, query);
