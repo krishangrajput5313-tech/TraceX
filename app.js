@@ -113,11 +113,11 @@ function findTip() {
 function record() {
   const W = stage.width, H = stage.height;
   if (reel && video.videoWidth && Date.now() - lastLook > 150) { lastLook = Date.now(); findTip(); }
-  const goal = reel && target ? target : { x: W / 2, y: H / 2 };
+  const goal = reel && target && !mystery ? target : { x: W / 2, y: H / 2 };
   focus ||= { x: W / 2, y: H / 2 };
   focus.x += (goal.x - focus.x) * 0.06;
   focus.y += (goal.y - focus.y) * 0.06;
-  zoom += ((reel && target ? 2.2 : 1) - zoom) * 0.04;
+  zoom += ((reel && target && !mystery ? 2.2 : 1) - zoom) * 0.04;
   const w = Math.min(W, H * 9 / 16) / zoom, h = w * 16 / 9;
   crop = { w, h, x: Math.max(0, Math.min(W - w, focus.x - w / 2)), y: Math.max(0, Math.min(H - h, focus.y - h / 2)) };
   if (!video.videoWidth) return;
@@ -305,10 +305,16 @@ function pause() {
   recorder?.pause();
   setState('paused');
 }
-$('mode').onclick = () => {
-  timelapse = !timelapse;
-  $('mode').textContent = timelapse ? 'Timelapse' : 'Normal';
+$('mode').onclick = () => { // Timelapse -> Mystery -> Normal
+  if (mystery) { mystery = false; timelapse = false; }
+  else if (timelapse) mystery = true;
+  else timelapse = true;
+  $('mode').textContent = mystery ? 'Mystery' : timelapse ? 'Timelapse' : 'Normal';
   $('mode').classList.toggle('on', timelapse);
+};
+$('length').onclick = () => {
+  seconds = seconds === 40 ? 30 : seconds + 5;
+  $('length').textContent = seconds + 's';
 };
 $('rec').onclick = () => {
   if (state === 'recording') return pause();
@@ -316,7 +322,7 @@ $('rec').onclick = () => {
   if (!window.MediaRecorder || !stage.captureStream) return toast('Recording is not supported in this browser.');
   elapsed = 0; since = Date.now(); frames = []; recorder = null;
   setState('recording');
-  if (timelapse) { every = 500; grabFrame(); startGrabbing(); }
+  if (timelapse) { every = 500; if (mystery) zoom = 1; grabFrame(); startGrabbing(); }
   else { recorder = makeRecorder(clean); recorder.start(1000); }
 };
 $('stop').onclick = async () => {
@@ -325,7 +331,7 @@ $('stop').onclick = async () => {
   clearInterval(grabber);
   try {
     if (recorder) { recorder.stop(); videoFile = await recorder.done; }
-    else videoFile = await buildTimelapse();
+    else videoFile = await (mystery ? buildMystery() : buildTimelapse());
     $('preview').src = URL.createObjectURL(videoFile);
     $('save').hidden = false;
   } catch (e) { toast('Could not make the video: ' + e.message); }
@@ -338,7 +344,7 @@ async function buildTimelapse() {
   const out = document.createElement('canvas'), o = out.getContext('2d');
   out.width = clean.width; out.height = clean.height;
   const rec = makeRecorder(out);
-  const hold = Math.max(1000 / 30, 3000 / frames.length); // at least 3 seconds long
+  const hold = Math.max(1000 / 15, 3000 / frames.length); // at least 3 seconds long
   for (let i = 0; i < frames.length; i++) {
     const bmp = await createImageBitmap(frames[i]);
     o.drawImage(bmp, 0, 0, out.width, out.height);

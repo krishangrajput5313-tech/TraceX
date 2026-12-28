@@ -37,3 +37,4 @@ h2{font-size:18px;margin:10px 0 8px}
 .card img{width:130px;height:170px}
 #spent{text-align:center;opacity:.8}
 #show{width:44px;height:44px;border-radius:50%;padding:10px;background:#0008;opacity:.45}
+.capture{position:fixed;left:24px;right:24px;top:45%;z-index:4}
